@@ -63,6 +63,7 @@ mg-code2video-demo/
 依赖：Python 3 + Playwright（`pip install playwright && playwright install chromium`）+ FFmpeg。
 字体：**已随工程提供**（每组 `project/fonts/*.woff2`，Noto 字体子集，SIL OFL 1.1），由 `index.html`
 内 `@font-face` 相对路径装载，无需安装任何系统字体、无网络请求。
+自检脚本另需 `pip install opencv-python-headless fonttools brotli`（可选，缺则跳过对应校验并给 WARN）。
 
 ```bash
 # 渲染任意一组（以 sample_000601 为例，约 15 秒成片）
@@ -78,6 +79,18 @@ python3 tools/verify_demo.py
 渲染契约：每个 `index.html` 暴露 `window.renderFrame(t)`（输入秒，输出该时刻的确定帧）并在就绪后
 置 `window.__ready = true`。画面不含任何计时器（`setTimeout` / `requestAnimationFrame`）或运行时
 随机数，随机元素使用固定种子 PRNG，因此逐帧可复现、跨机器一致。
+
+## 复现实测
+
+在**干净环境**（新建 venv，`pip install playwright==1.66.0`，`playwright install chromium`，
+浏览器路径隔离、不设 `CHROME` 环境变量、未安装任何系统 Noto 字体）中实测：
+
+- `tools/verify_demo.py` → `样本数: 5 / RESULT: PASS`（含字形覆盖校验，0 缺字）；
+- 5 组各 3 个时间点 `tools/render.py preview` 重渲 → 与随包成片同帧比对 mean_abs 0.96–1.53/255、p99 ≤ 23；
+- `sample_000601` 整段 15 s / 450 帧重渲 → 42 s 完成，与随包成片逐帧比对 mean_abs 0.05–0.51、p99 ≤ 6。
+
+（干净环境的 Chromium 为 build 1259 / headless shell 160，随包成片为 build 1148；版本差异只表现为
+文字边缘抗锯齿，>40/255 的像素占 0.25%–0.66%，不影响画面与时长/帧率/分辨率。）
 
 ## 授权与合规
 
