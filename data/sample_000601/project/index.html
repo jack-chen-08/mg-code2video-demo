@@ -6,6 +6,11 @@
 <style>
   html,body{margin:0;padding:0;background:#F2EEE6;overflow:hidden}
   canvas{display:block;width:1920px;height:1080px}
+  /* bundled fonts: Noto Sans CJK SC / Noto Sans Mono subsets (SIL OFL 1.1), see fonts/ */
+  @font-face{font-family:'MG Sans';src:url('fonts/MG-Sans-400.woff2') format('woff2');font-weight:400;font-style:normal;font-display:block}
+  @font-face{font-family:'MG Sans';src:url('fonts/MG-Sans-700.woff2') format('woff2');font-weight:700;font-style:normal;font-display:block}
+  @font-face{font-family:'MG Mono';src:url('fonts/MG-Mono-400.woff2') format('woff2');font-weight:400;font-style:normal;font-display:block}
+  @font-face{font-family:'MG Mono';src:url('fonts/MG-Mono-700.woff2') format('woff2');font-weight:700;font-style:normal;font-display:block}
 </style>
 </head>
 <body>
@@ -21,8 +26,8 @@ const C = document.getElementById('c');
 const g = C.getContext('2d');
 
 const PAPER = '#F2EEE6', INK = '#101114', RED = '#E23A2E', MUTED = '#96907F';
-const SANS = "'Noto Sans CJK SC','DejaVu Sans',sans-serif";
-const MONO = "'Noto Sans Mono','DejaVu Sans Mono',monospace";
+const SANS = "'MG Sans',sans-serif";
+const MONO = "'MG Mono',monospace";
 
 const M = 96, GW = 144;                       // margin + 12-column grid (144 px)
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -252,7 +257,7 @@ window.renderFrame = function (t) {
   draw(Math.max(0, Math.min(DUR, t)));
 };
 window.META = { duration: DUR, fps: 30, width: W, height: H };
-window.__ready = true;
+Promise.all([...document.fonts].map(f=>f.load().catch(()=>null))).then(()=>document.fonts.ready).then(()=>{ window.__ready = true; });
 draw(0);
 </script>
 </body>

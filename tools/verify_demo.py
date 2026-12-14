@@ -5,6 +5,7 @@ Checks, for every line of meta/metadata.jsonl:
   - required fields present and non-empty
   - video file exists, technical params match (1920x1080, 30fps, duration ±0.2s)
   - project entry exists and is a self-contained HTML (no external URLs / no network)
+  - fonts ship with the project (@font-face -> fonts/*.woff2 present, no system-font names)
   - metadata paths are relative, '/' separated, and point inside the dataset root
 
 Usage:  python3 tools/verify_demo.py
@@ -77,6 +78,36 @@ def main():
                     errors.append(f"{sid}: 工程含外部 URL（应为完全离线自包含）")
                 if "renderFrame" not in html:
                     warnings.append(f"{sid}: 工程未暴露 window.renderFrame(t) 渲染契约")
+                # bundled-font checks (fonts must ship with the project, no system-font dependency)
+                for m in re.finditer(r"url\(\s*['\"]?([^'\")]+)['\"]?\s*\)", html):
+                    u = m.group(1)
+                    if u.startswith("data:"):
+                        continue
+                    if not os.path.isfile(os.path.join(pp, u)):
+                        errors.append(f"{sid}: CSS 引用资源不存在 -> {u}")
+                if "@font-face" not in html:
+                    errors.append(f"{sid}: 缺少 @font-face（字体须随工程提供）")
+                if re.search(r"['\"][^'\"\n]*(Noto Sans CJK|Noto Serif CJK|Noto Sans Mono|DejaVu)[^'\"\n]*['\"]", html):
+                    errors.append(f"{sid}: 工程仍引用系统字体名（应只用随包 @font-face 家族）")
+                fdir = os.path.join(pp, "fonts")
+                if not os.path.isdir(fdir) or not any(x.endswith(".woff2") for x in os.listdir(fdir)):
+                    errors.append(f"{sid}: 缺少随工程提供的字体文件 fonts/*.woff2")
+                else:
+                    if not os.path.isfile(os.path.join(fdir, "OFL.txt")):
+                        warnings.append(f"{sid}: fonts/ 缺 OFL.txt 许可文本")
+                    try:
+                        from fontTools.ttLib import TTFont
+                        cm = set()
+                        for x in os.listdir(fdir):
+                            if x.endswith(".woff2"):
+                                for tb in TTFont(os.path.join(fdir, x))["cmap"].tables:
+                                    cm |= set(chr(c) for c in tb.cmap)
+                        need = set(html) | set(chr(c) for c in range(32, 127))
+                        miss = sorted(c for c in need if c not in cm and c not in "\n\r\t")
+                        if miss:
+                            errors.append(f"{sid}: 字体子集缺字符 -> {''.join(miss)[:40]}")
+                    except ImportError:
+                        warnings.append(f"{sid}: 未安装 fonttools，跳过字形覆盖校验")
 
     print(f"样本数: {len(rows)}")
     for w in warnings:

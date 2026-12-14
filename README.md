@@ -13,6 +13,7 @@ mg-code2video-demo/
 │   │   ├── video.mp4          1920x1080 / 30fps / H.264
 │   │   └── project/           源代码工程（原始工程文件）
 │   │       ├── index.html     单文件工程，Canvas 2D 绘制逻辑全部内嵌
+│   │       ├── fonts/         随工程提供的字体子集（*.woff2 + OFL.txt + README.txt）
 │   │       └── README.md      该组工程说明与复现命令
 │   ├── sample_000602/ …
 │   ├── sample_000603/ …
@@ -50,9 +51,9 @@ mg-code2video-demo/
 条件必填字段按实际适用情况填写：
 - `project_entry`、`render_config`：工程入口与逐帧渲染配置
 - `software_version`：Playwright / Chromium / FFmpeg 版本
-- `dependencies`：仅系统字体（Noto 系列，SIL OFL 1.1），无第三方库与外部素材
+- `dependencies`：字体随工程提供（`project/fonts/*.woff2`，Noto 子集，SIL OFL 1.1），无第三方库与外部素材
 - `pair_description`：一组 Pair 内「工程 ↔ 成片」的对应关系说明
-- `assets_path`：置 null（无独立依赖素材）
+- `assets_path`：指向该组随工程提供的字体目录（`data/<sample_id>/project/fonts`）
 - `interaction_config`：不适用，省略
 
 另新增 `license` 字段说明授权口径（未修改任何既有字段的含义与类型）。
@@ -60,8 +61,8 @@ mg-code2video-demo/
 ## 复现方法
 
 依赖：Python 3 + Playwright（`pip install playwright && playwright install chromium`）+ FFmpeg。
-字体：系统需安装 Noto Sans CJK SC / Noto Serif CJK SC / Noto Sans Mono（Debian/Ubuntu：
-`apt install fonts-noto-cjk fonts-noto-mono`）。
+字体：**已随工程提供**（每组 `project/fonts/*.woff2`，Noto 字体子集，SIL OFL 1.1），由 `index.html`
+内 `@font-face` 相对路径装载，无需安装任何系统字体、无网络请求。
 
 ```bash
 # 渲染任意一组（以 sample_000601 为例，约 15 秒成片）
@@ -82,12 +83,13 @@ python3 tools/verify_demo.py
 
 - 数据为**自主生产**（self_produced），画面元素全部由本工程代码原生绘制，不含任何第三方图片、
   视频、音频、模型或插件素材，无外部网络请求。
-- 字体使用 Noto 系列开源字体（**SIL Open Font License 1.1**），允许商用与再分发；字体本身不随
-  数据集分发，通过 `dependencies` 声明。
+- 字体为 Noto 系列开源字体（**SIL Open Font License 1.1**）的字符子集，随工程提供于
+  `project/fonts/`（含 `OFL.txt` 全文），允许商用与再分发；不依赖系统字体。
 - 数据权属清晰，可交付并授权用于 AI 模型训练。
 - 说明：本包为 demo 样片（5 组），非 300 单全量交付；全量制作按同一流程与渲染契约扩展。
 
 ## 自检结果
 
 `python3 tools/verify_demo.py` 应输出 `RESULT: PASS`——逐条校验必填字段完整性、路径相对性、
-视频实际技术参数（分辨率 / fps / 帧数 / 时长）与元数据一致、工程入口存在且为完全离线自包含 HTML。
+视频实际技术参数（分辨率 / fps / 帧数 / 时长）与元数据一致、工程入口存在且为完全离线自包含 HTML、
+`@font-face` 引用的字体文件全部随工程存在且不引用系统字体名。

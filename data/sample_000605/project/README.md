@@ -22,7 +22,8 @@ python3 tools/render.py video data/sample_000605/project/index.html 70 30 out.mp
 python3 tools/render.py preview data/sample_000605/project/index.html 1,5,10 /tmp/preview
 ```
 
-需系统已安装字体 Noto Sans CJK SC / Noto Serif CJK SC / Noto Sans Mono（SIL OFL 1.1）。
+字体随工程提供：`fonts/*.woff2`（Noto 字体子集，SIL OFL 1.1，许可证见 `fonts/OFL.txt`），
+由 `index.html` 内 `@font-face` 装载，**无需安装系统字体**。
 
 ## 授权
 

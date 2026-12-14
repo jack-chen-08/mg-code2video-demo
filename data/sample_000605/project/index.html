@@ -6,6 +6,13 @@
 <style>
   html,body{margin:0;padding:0;background:#FAF8F3;overflow:hidden}
   canvas{display:block;width:1920px;height:1080px}
+  /* Bundled fonts: Noto Sans CJK SC / Noto Serif CJK SC / Noto Sans Mono (subset, SIL OFL 1.1) -> fonts/ */
+  @font-face{font-family:'MG Sans';src:url('fonts/MG-Sans-400.woff2') format('woff2');font-weight:400;font-style:normal;font-display:block}
+  @font-face{font-family:'MG Sans';src:url('fonts/MG-Sans-700.woff2') format('woff2');font-weight:700;font-style:normal;font-display:block}
+  @font-face{font-family:'MG Mono';src:url('fonts/MG-Mono-400.woff2') format('woff2');font-weight:400;font-style:normal;font-display:block}
+  @font-face{font-family:'MG Mono';src:url('fonts/MG-Mono-700.woff2') format('woff2');font-weight:700;font-style:normal;font-display:block}
+  @font-face{font-family:'MG Serif';src:url('fonts/MG-Serif-400.woff2') format('woff2');font-weight:400;font-style:normal;font-display:block}
+  @font-face{font-family:'MG Serif';src:url('fonts/MG-Serif-700.woff2') format('woff2');font-weight:700;font-style:normal;font-display:block}
 </style>
 </head>
 <body>
@@ -19,9 +26,9 @@
 const W = 1920, H = 1080, DUR = 70;
 const C = document.getElementById('c'), g = C.getContext('2d');
 
-const SANS = "'Noto Sans CJK SC','DejaVu Sans',sans-serif";
-const SERIF = "'Noto Serif CJK SC','Noto Serif','DejaVu Serif',serif";
-const MONO = "'Noto Sans Mono','DejaVu Sans Mono',monospace";
+const SANS = "'MG Sans',sans-serif";
+const SERIF = "'MG Serif',serif";
+const MONO = "'MG Mono',monospace";
 const PAPER = '#FAF8F3', INK = '#15140F', MUTED = '#8C8677';
 
 const CI = ['#E23A2E', '#EFA643', '#8FAE7E', '#23898A', '#1F3B52'];
@@ -432,7 +439,7 @@ function draw(t) {
 
 window.renderFrame = function (t) { draw(Math.max(0, Math.min(DUR, t))); };
 window.META = { duration: DUR, fps: 30, width: W, height: H };
-window.__ready = true;
+Promise.all([...document.fonts].map(f=>f.load().catch(()=>null))).then(()=>document.fonts.ready).then(()=>{ window.__ready = true; });
 draw(0);
 </script>
 </body>

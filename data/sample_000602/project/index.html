@@ -6,6 +6,11 @@
 <style>
   html,body{margin:0;padding:0;background:#06070B;overflow:hidden}
   canvas{display:block;width:1920px;height:1080px}
+  /* Bundled fonts: Noto Sans CJK SC / Noto Serif CJK SC / Noto Sans Mono (subset, SIL OFL 1.1) -> fonts/ */
+  @font-face{font-family:'MG Sans';src:url('fonts/MG-Sans-400.woff2') format('woff2');font-weight:400;font-style:normal;font-display:block}
+  @font-face{font-family:'MG Sans';src:url('fonts/MG-Sans-700.woff2') format('woff2');font-weight:700;font-style:normal;font-display:block}
+  @font-face{font-family:'MG Mono';src:url('fonts/MG-Mono-400.woff2') format('woff2');font-weight:400;font-style:normal;font-display:block}
+  @font-face{font-family:'MG Mono';src:url('fonts/MG-Mono-700.woff2') format('woff2');font-weight:700;font-style:normal;font-display:block}
 </style>
 </head>
 <body>
@@ -19,8 +24,8 @@
 const W = 1920, H = 1080, DUR = 25;
 const C = document.getElementById('c'), g = C.getContext('2d');
 
-const SANS = "'Noto Sans CJK SC','DejaVu Sans',sans-serif";
-const MONO = "'Noto Sans Mono','DejaVu Sans Mono',monospace";
+const SANS = "'MG Sans',sans-serif";
+const MONO = "'MG Mono',monospace";
 const WHITE = '#F5F3EE';
 const M = 120;
 
@@ -294,7 +299,7 @@ function draw(t) {
 
 window.renderFrame = function (t) { draw(Math.max(0, Math.min(DUR, t))); };
 window.META = { duration: DUR, fps: 30, width: W, height: H };
-window.__ready = true;
+Promise.all([...document.fonts].map(f=>f.load().catch(()=>null))).then(()=>document.fonts.ready).then(()=>{ window.__ready = true; });
 draw(0);
 </script>
 </body>
