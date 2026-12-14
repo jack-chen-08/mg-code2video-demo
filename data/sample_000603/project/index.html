@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Signal 03 — Telemetry Study in Motion</title>
+<style>
+  html,body{margin:0;padding:0;background:#05090F;overflow:hidden}
+  canvas{display:block;width:1920px;height:1080px}
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+/* ============================================================
+   SIGNAL 03 — TELEMETRY STUDY
+   Line-art data interface, 35 s, 1920x1080 @ 30 fps
+   Deterministic: window.renderFrame(t) draws frame at time t.
+   ============================================================ */
+const W = 1920, H = 1080, DUR = 35;
+const C = document.getElementById('c'), g = C.getContext('2d');
+
+const SANS = "'Noto Sans CJK SC','DejaVu Sans',sans-serif";
+const MONO = "'Noto Sans Mono','DejaVu Sans Mono',monospace";
+const BG = '#05090F', CY = '#2CD4E8', CY2 = '#7FE8F5', WHITE = '#EDF3F5', DIM = '#6C8794';
+const M = 120;
+
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+const eOutCubic = x => 1 - Math.pow(1 - x, 3);
+const eOutQuint = x => 1 - Math.pow(1 - x, 5);
+const eInOutCubic = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const eInOutSine = x => -(Math.cos(Math.PI * x) - 1) / 2;
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+/* ---------- static grain ---------- */
+const grain = document.createElement('canvas');
+grain.width = 480; grain.height = 270;
+(function () {
+  const s = grain.getContext('2d'), img = s.createImageData(480, 270), d = img.data;
+  const r = mulberry32(4711);
+  for (let i = 0; i < d.length; i += 4) {
+    const v = 100 + r() * 150;
+    d[i] = d[i + 1] = d[i + 2] = v;
+    d[i + 3] = Math.floor(r() * 12);
+  }
+  s.putImageData(img, 0, 0);
+})();
+
+/* ---------- network (act 3) ---------- */
+const NODES = [];
+(function () {
+  const r = mulberry32(909);
+  for (let i = 0; i < 54; i++) {
+    NODES.push({
+      x: 250 + r() * 1420,
+      y: 200 + r() * 680,
+      r: 2.5 + r() * 4.5,
+      ph: r() * 6.28,
+      sp: 0.6 + r() * 1.4
+    });
+  }
+})();
+const EDGES = [];
+(function () {
+  for (let i = 0; i < NODES.length; i++) {
+    const d = [];
+    for (let j = 0; j < NODES.length; j++) if (j !== i) d.push([Math.hypot(NODES[i].x - NODES[j].x, NODES[i].y - NODES[j].y), j]);
+    d.sort((a, b) => a[0] - b[0]);
+    for (let k = 0; k < 2; k++) {
+      const j = d[k][1];
+      if (i < j) EDGES.push([i, j]);
+    }
+  }
+})();
+const BARV = [0.42, 0.68, 0.55, 0.90, 0.74, 0.36, 0.82, 0.60, 0.48, 0.95, 0.71, 0.58];
+
+function mono(txt, x, y, size, color, align, ls) {
+  g.font = '400 ' + size + 'px ' + MONO;
+  g.fillStyle = color;
+  g.textAlign = align || 'left';
+  g.textBaseline = 'alphabetic';
+  g.letterSpacing = (ls || 0) + 'px';
+  g.fillText(txt, x, y);
+  g.letterSpacing = '0px';
+  g.textAlign = 'left';
+}
+
+/* ================= ACT 1 : TITLE ================= */
+const TITLE = 'SIGNAL';
+const TT = 300;
+let TX = null;
+function titleLayout() {
+  g.font = '700 ' + TT + 'px ' + SANS;
+  const track = -10, xs = [];
+  let x = 0;
+  for (let i = 0; i < TITLE.length; i++) { xs.push(x); x += g.measureText(TITLE[i]).width + track; }
+  const total = x - track;
+  const x0 = (W - total) / 2;
+  return xs.map(v => v + x0);
+}
+function drawAct1(t) {
+  const fade = 1 - eInOutCubic(seg(t, 7.55, 8.35));
+  if (fade <= 0) return;
+  g.save();
+  g.globalAlpha = fade;
+  const dy = -60 * eInOutCubic(seg(t, 7.55, 8.35));
+
+  if (!TX) TX = titleLayout();
+  g.textBaseline = 'alphabetic';
+  g.font = '700 ' + TT + 'px ' + SANS;
+  for (let i = 0; i < TITLE.length; i++) {
+    const p = eOutQuint(seg(t, 0.35 + i * 0.09, 1.5 + i * 0.09));
+    if (p <= 0) continue;
+    const top = 480 - TT * 0.80, bh = TT * 0.96;
+    g.save();
+    g.beginPath();
+    g.rect(TX[i] - 8, top + dy, TT * 0.84, bh * p + 2);
+    g.clip();
+    g.fillStyle = WHITE;
+    g.fillText(TITLE[i], TX[i], 480 + dy + (1 - p) * bh);
+    g.restore();
+  }
+  /* underline sweep + scan cursor through the word */
+  const p1 = eOutCubic(seg(t, 1.6, 2.6));
+  if (p1 > 0) {
+    g.strokeStyle = CY; g.lineWidth = 3;
+    g.beginPath(); g.moveTo(lerp(W / 2 - 470, W / 2 - 470, 1), 560 + dy); g.lineTo(W / 2 - 470 + 940 * p1, 560 + dy); g.stroke();
+  }
+  const sp = seg(t, 2.3, 3.5);
+  if (sp > 0 && sp < 1) {
+    const x = lerp(W / 2 - 520, W / 2 + 520, eInOutSine(sp));
+    const lg = g.createLinearGradient(x - 60, 0, x + 60, 0);
+    lg.addColorStop(0, 'rgba(44,212,232,0)'); lg.addColorStop(0.5, 'rgba(44,212,232,0.55)'); lg.addColorStop(1, 'rgba(44,212,232,0)');
+    g.fillStyle = lg; g.fillRect(x - 60, 210 + dy, 120, 380);
+    g.fillStyle = CY2; g.fillRect(x - 1, 210 + dy, 2, 380);
+  }
+  const p2 = eOutCubic(seg(t, 1.9, 2.9));
+  if (p2 > 0) {
+    g.globalAlpha = fade * p2;
+    mono('TELEMETRY STUDY  —  03', W / 2 - 100 * 0 + 0, 700 + dy, 24, CY, 'center', 10);
+    g.globalAlpha = fade;
+  }
+  /* frame ticks */
+  const p3 = eOutCubic(seg(t, 0.1, 1.1));
+  g.strokeStyle = 'rgba(108,135,148,' + (0.5 * p3) + ')';
+  g.lineWidth = 1;
+  [[M, M, 1, 1], [W - M, M, -1, 1], [M, H - M, 1, -1], [W - M, H - M, -1, -1]].forEach(([x, y, sx, sy]) => {
+    g.beginPath(); g.moveTo(x + sx * 34 * p3, y); g.lineTo(x, y); g.lineTo(x, y + sy * 34 * p3); g.stroke();
+  });
+  g.restore();
+}
+
+/* ================= ACT 2 : PANEL ================= */
+function waveY(x, t) {
+  const env = 62 * (0.85 + 0.28 * Math.sin(t * 0.7));
+  return 560
+    + Math.sin(x * 0.014 + t * 1.9) * env
+    + Math.sin(x * 0.0055 - t * 1.1) * env * 0.85
+    + Math.sin(x * 0.031 + t * 2.7) * env * 0.28;
+}
+
+function drawAct2(t) {
+  const a = eOutCubic(seg(t, 8.3, 9.3)) * (1 - eInOutCubic(seg(t, 21.45, 22.25)));
+  if (a <= 0) return;
+  g.save();
+  g.globalAlpha = a;
+
+  /* panel frame + corner brackets */
+  const fx0 = 120, fy0 = 170, fx1 = 1800, fy1 = 950;
+  g.strokeStyle = 'rgba(108,135,148,0.35)'; g.lineWidth = 1;
+  g.strokeRect(fx0 + .5, fy0 + .5, fx1 - fx0, fy1 - fy0);
+  g.strokeStyle = 'rgba(44,212,232,0.85)'; g.lineWidth = 2;
+  const cs = 30;
+  [[fx0, fy0, 1, 1], [fx1, fy0, -1, 1], [fx0, fy1, 1, -1], [fx1, fy1, -1, -1]].forEach(([x, y, sx, sy]) => {
+    g.beginPath(); g.moveTo(x + sx * cs, y); g.lineTo(x, y); g.lineTo(x, y + sy * cs); g.stroke();
+  });
+
+  /* panel header */
+  mono('FEED 03-A  /  TELEMETRY', fx0 + 28, fy0 + 40, 17, DIM, 'left', 3);
+  mono('SCAN 4 Hz   ·   CH 12', fx1 - 28, fy0 + 40, 17, DIM, 'right', 3);
+
+  /* waveform frame */
+  const wx0 = 200, wx1 = 1180, wy0 = 300, wy1 = 820, wyC = 560;
+  g.strokeStyle = 'rgba(108,135,148,0.22)';
+  for (let i = 0; i <= 8; i++) {
+    const y = lerp(wy0, wy1, i / 8);
+    g.beginPath(); g.moveTo(wx0, y + .5); g.lineTo(wx1, y + .5); g.stroke();
+  }
+  for (let i = 0; i <= 12; i++) {
+    const x = lerp(wx0, wx1, i / 12);
+    g.beginPath(); g.moveTo(x + .5, wy0); g.lineTo(x + .5, wy1); g.stroke();
+  }
+  /* centre line */
+  g.strokeStyle = 'rgba(108,135,148,0.45)';
+  g.beginPath(); g.moveTo(wx0, wyC + .5); g.lineTo(wx1, wyC + .5); g.stroke();
+
+  /* waveform: progressive reveal */
+  const rev = eInOutCubic(seg(t, 8.9, 12.6));
+  const xEnd = lerp(wx0, wx1, rev);
+  g.save();
+  g.beginPath(); g.rect(wx0, wy0, xEnd - wx0, wy1 - wy0); g.clip();
+  /* area fill */
+  g.beginPath();
+  g.moveTo(wx0, wyC);
+  for (let x = wx0; x <= wx1; x += 4) g.lineTo(x, waveY(x, t));
+  g.lineTo(wx1, wyC); g.closePath();
+  const ag = g.createLinearGradient(0, wy0, 0, wy1);
+  ag.addColorStop(0, 'rgba(44,212,232,0.22)');
+  ag.addColorStop(1, 'rgba(44,212,232,0.02)');
+  g.fillStyle = ag; g.fill();
+  /* stroke */
+  g.beginPath();
+  for (let x = wx0; x <= wx1; x += 4) {
+    const y = waveY(x, t);
+    x === wx0 ? g.moveTo(x, y) : g.lineTo(x, y);
+  }
+  g.strokeStyle = CY; g.lineWidth = 2.2;
+  g.shadowColor = CY; g.shadowBlur = 16;
+  g.stroke();
+  g.shadowBlur = 0;
+  g.restore();
+
+  /* scanning cursor */
+  if (rev >= 1) {
+    const cxp = 0.5 + 0.5 * Math.sin((t - 12.6) * 1.05);
+    const xc = lerp(wx0 + 10, wx1 - 10, cxp);
+    g.strokeStyle = 'rgba(127,232,245,0.55)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(xc + .5, wy0); g.lineTo(xc + .5, wy1); g.stroke();
+    g.fillStyle = CY2;
+    g.beginPath(); g.arc(xc, waveY(xc, t), 5.5, 0, 6.3); g.fill();
+    g.strokeStyle = 'rgba(127,232,245,0.35)';
+    g.beginPath(); g.arc(xc, waveY(xc, t), 16 + 6 * Math.sin((t - 12.6) * 3), 0, 6.3); g.stroke();
+    mono('+ ' + (waveY(xc, t) / 20).toFixed(2) + ' dB', xc + 14, waveY(xc, t) - 16, 15, CY2, 'left', 1);
+  }
+
+  /* waveform captions */
+  mono('AMPLITUDE', wx0, wy0 - 16, 15, DIM, 'left', 2.5);
+  mono('t  →', wx1, wy1 + 30, 15, DIM, 'right', 2);
+
+  /* ---------- right column ---------- */
+  const gx = 1470, gy = 420, gr = 104;
+  const gp = eOutCubic(seg(t, 9.2, 10.4));
+  if (gp > 0) {
+    g.strokeStyle = 'rgba(108,135,148,0.30)'; g.lineWidth = 10;
+    g.beginPath(); g.arc(gx, gy, gr, 0, Math.PI * 2); g.stroke();
+    const val = 0.943 * eOutCubic(seg(t, 9.4, 11.6));
+    g.strokeStyle = CY; g.lineWidth = 10; g.lineCap = 'round';
+    g.shadowColor = CY; g.shadowBlur = 18;
+    g.beginPath(); g.arc(gx, gy, gr, -Math.PI / 2, -Math.PI / 2 + val * Math.PI * 2); g.stroke();
+    g.shadowBlur = 0; g.lineCap = 'butt';
+    g.fillStyle = WHITE; g.font = '700 56px ' + MONO;
+    g.textAlign = 'center'; g.textBaseline = 'alphabetic';
+    g.fillText((val * 100).toFixed(1), gx, gy + 8);
+    g.font = '400 16px ' + MONO; g.fillStyle = DIM;
+    g.fillText('% INTEGRITY', gx, gy + 38);
+    g.textAlign = 'left';
+  }
+
+  /* bars */
+  const by = 720, bw = 16, bgap = 12, bx0 = 1300;
+  const bp = eOutCubic(seg(t, 9.6, 10.6));
+  for (let i = 0; i < BARV.length; i++) {
+    const p = eOutCubic(seg(t, 9.6 + i * 0.05, 10.6 + i * 0.05));
+    const h = (34 + BARV[i] * 150 * (0.82 + 0.18 * Math.sin(t * 1.4 + i * 0.7))) * p;
+    const x = bx0 + i * (bw + bgap);
+    g.fillStyle = 'rgba(108,135,148,0.16)';
+    g.fillRect(x, by - 190, bw, 190);
+    const bg = g.createLinearGradient(0, by - h, 0, by);
+    bg.addColorStop(0, CY2); bg.addColorStop(1, 'rgba(44,212,232,0.25)');
+    g.fillStyle = bg;
+    g.fillRect(x, by - h, bw, h);
+  }
+  mono('CHANNEL LOAD', bx0, 560, 15, DIM, 'left', 2.5);
+  mono('01 — ' + String(BARV.length).padStart(2, '0'), bx0 + BARV.length * (bw + bgap) - bgap, 750, 15, DIM, 'right', 2);
+
+  /* ---------- bottom stats ---------- */
+  const sy = 900;
+  const stats = [
+    ['PACKETS', 12480, 0, '', 0],
+    ['LATENCY', 18, 0, ' ms', 1],
+    ['UPTIME', 99.98, 2, '%', 2]
+  ];
+  g.strokeStyle = 'rgba(108,135,148,0.30)';
+  g.beginPath(); g.moveTo(fx0 + 28, sy - 46.5); g.lineTo(fx1 - 28, sy - 46.5); g.stroke();
+  stats.forEach(([label, tgt, dec, unit, k], i) => {
+    const p = eOutCubic(seg(t, 10.0 + i * 0.18, 11.6 + i * 0.18));
+    const v = tgt * p;
+    const x = 200 + i * 330;
+    mono(label, x, sy - 6, 15, DIM, 'left', 2.5);
+    g.font = '700 40px ' + MONO; g.fillStyle = WHITE; g.textBaseline = 'alphabetic';
+    const s = dec ? v.toFixed(dec) : Math.round(v).toLocaleString('en-US');
+    g.fillText(s + unit, x, sy + 36);
+  });
+  mono('SYNC  0x3F', fx1 - 28, sy + 34, 15, DIM, 'right', 2.5);
+
+  g.restore();
+}
+
+/* ================= ACT 3 : NETWORK + LOCKUP ================= */
+function drawAct3(t) {
+  const a = eOutCubic(seg(t, 22.0, 23.2));
+  if (a <= 0) return;
+  g.save();
+  g.globalAlpha = a;
+
+  /* edges */
+  const ep = eOutCubic(seg(t, 22.4, 25.4));
+  g.strokeStyle = 'rgba(44,212,232,0.30)'; g.lineWidth = 1;
+  EDGES.forEach(([i, j], k) => {
+    if (k / EDGES.length > ep) return;
+    g.beginPath(); g.moveTo(NODES[i].x, NODES[i].y); g.lineTo(NODES[j].x, NODES[j].y); g.stroke();
+  });
+  /* nodes */
+  NODES.forEach((n, i) => {
+    const p = eOutCubic(seg(t, 22.6 + (i % 14) * 0.05, 23.4 + (i % 14) * 0.05));
+    if (p <= 0) return;
+    const pulse = 0.55 + 0.45 * Math.sin(t * n.sp + n.ph);
+    g.fillStyle = 'rgba(44,212,232,' + (0.20 + 0.25 * pulse) + ')';
+    g.beginPath(); g.arc(n.x, n.y, n.r * (2.6 + 1.2 * pulse), 0, 6.3); g.fill();
+    g.fillStyle = CY2;
+    g.beginPath(); g.arc(n.x, n.y, n.r * p, 0, 6.3); g.fill();
+  });
+  /* node labels: pick 5 fixed indices */
+  [3, 11, 19, 27, 41].forEach((idx, k) => {
+    const n = NODES[idx];
+    const p = eOutCubic(seg(t, 23.6 + k * 0.18, 24.4 + k * 0.18));
+    if (p <= 0) return;
+    g.strokeStyle = 'rgba(127,232,245,' + (0.6 * p) + ')'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(n.x, n.y); g.lineTo(n.x + 44, n.y - 44); g.lineTo(n.x + 44 + 86 * p, n.y - 44); g.stroke();
+    mono('N-' + String(idx).padStart(2, '0'), n.x + 50, n.y - 52, 17, CY2, 'left', 1.5);
+  });
+
+  /* node cluster fit: a hint of connecting the constellation to the lockup */
+  mono('03  —  CONSTELLATION', M, 120, 18, DIM, 'left', 3);
+  mono('35 SEC   ·   30 FPS   ·   1920 × 1080', W - M, 120, 18, DIM, 'right', 3);
+
+  /* bottom lockup */
+  const lk = eOutQuint(seg(t, 26.4, 27.6));
+  if (lk > 0) {
+    g.fillStyle = 'rgba(5,9,15,' + (0.88 * lk) + ')';
+    g.fillRect(M, 900, 760, 112);
+    g.strokeStyle = 'rgba(44,212,232,' + (0.5 * lk) + ')';
+    g.lineWidth = 1;
+    g.beginPath(); g.moveTo(M, 900.5); g.lineTo(M + 760 * lk, 900.5); g.stroke();
+    mono('SIGNAL LOCK', M + 22, 956, 44, WHITE, 'left', 6);
+    mono('CONFIDENCE 0.986   ·   NODES ' + NODES.length, M + 22, 990, 16, CY, 'left', 2.5);
+  }
+  g.restore();
+}
+
+/* ================= transitions ================= */
+function draw(t) {
+  g.fillStyle = BG; g.fillRect(0, 0, W, H);
+
+  /* grid + glow */
+  g.strokeStyle = 'rgba(108,135,148,0.055)'; g.lineWidth = 1;
+  for (let x = 0; x <= W; x += 60) { g.beginPath(); g.moveTo(x + .5, 0); g.lineTo(x + .5, H); g.stroke(); }
+  for (let y = 0; y <= H; y += 60) { g.beginPath(); g.moveTo(0, y + .5); g.lineTo(W, y + .5); g.stroke(); }
+  const rg = g.createRadialGradient(200, 160, 0, 200, 160, 1100);
+  rg.addColorStop(0, 'rgba(44,212,232,0.10)');
+  rg.addColorStop(1, 'rgba(44,212,232,0)');
+  g.fillStyle = rg; g.fillRect(0, 0, W, H);
+
+  drawAct1(t);
+  drawAct2(t);
+  drawAct3(t);
+
+  /* horizontal scan wipe between acts */
+  [[7.7, 8.5], [21.7, 22.5]].forEach(([a, b], k) => {
+    const p = eInOutCubic(seg(t, a, b));
+    if (p <= 0 || p >= 1) return;
+    const y = lerp(0, H, p);
+    const lg = g.createLinearGradient(0, y - 140, 0, y);
+    lg.addColorStop(0, 'rgba(44,212,232,0)');
+    lg.addColorStop(1, 'rgba(44,212,232,0.16)');
+    g.fillStyle = lg; g.fillRect(0, y - 140, W, 140);
+    g.fillStyle = CY2; g.fillRect(0, y - 1.5, W, 3);
+  });
+
+  /* top/bottom global bar (always on) */
+  if (t < 7.6 || t > 8.4) {
+    const ba = eOutCubic(seg(t, 0.4, 1.2));
+    if (t < 7.6) {
+      g.globalAlpha = ba * (1 - seg(t, 6.6, 7.6));
+      mono('SIGNAL  /  TELEMETRY STUDY 03', M, 120, 18, DIM, 'left', 3);
+      mono('35 SEC   ·   30 FPS   ·   1920 × 1080', W - M, 120, 18, DIM, 'right', 3);
+      g.globalAlpha = 1;
+    }
+  }
+
+  /* grain + vignette */
+  g.globalAlpha = 0.5; g.drawImage(grain, 0, 0, W, H); g.globalAlpha = 1;
+  const vg = g.createRadialGradient(W / 2, H / 2, 480, W / 2, H / 2, 1250);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(0,0,0,0.50)');
+  g.fillStyle = vg; g.fillRect(0, 0, W, H);
+}
+
+window.renderFrame = function (t) { draw(Math.max(0, Math.min(DUR, t))); };
+window.META = { duration: DUR, fps: 30, width: W, height: H };
+window.__ready = true;
+draw(0);
+</script>
+</body>
+</html>

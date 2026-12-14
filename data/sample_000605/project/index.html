@@ -1,0 +1,439 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Spectrum — Editorial Opener</title>
+<style>
+  html,body{margin:0;padding:0;background:#FAF8F3;overflow:hidden}
+  canvas{display:block;width:1920px;height:1080px}
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+/* ============================================================
+   SPECTRUM — AN EDITORIAL OPENER
+   Editorial sequence in four acts, 70 s, 1920x1080 @ 30 fps
+   Deterministic: window.renderFrame(t) draws frame at time t.
+   ============================================================ */
+const W = 1920, H = 1080, DUR = 70;
+const C = document.getElementById('c'), g = C.getContext('2d');
+
+const SANS = "'Noto Sans CJK SC','DejaVu Sans',sans-serif";
+const SERIF = "'Noto Serif CJK SC','Noto Serif','DejaVu Serif',serif";
+const MONO = "'Noto Sans Mono','DejaVu Sans Mono',monospace";
+const PAPER = '#FAF8F3', INK = '#15140F', MUTED = '#8C8677';
+
+const CI = ['#E23A2E', '#EFA643', '#8FAE7E', '#23898A', '#1F3B52'];
+const CT = ['#FAF8F3', '#15140F', '#15140F', '#FAF8F3', '#FAF8F3'];
+const WORDS = ['CRIMSON', 'AMBER', 'SAGE', 'TEAL', 'MIDNIGHT'];
+const TAGS = ['1807 C', '1306 C', '5565 C', '321 C', '540 C'];
+const NAVY = '#141920';
+const M = 120;
+
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+const eOutCubic = x => 1 - Math.pow(1 - x, 3);
+const eOutQuint = x => 1 - Math.pow(1 - x, 5);
+const eInOutCubic = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const eOutBack = x => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+/* ---------- static grain ---------- */
+const grain = document.createElement('canvas');
+grain.width = 480; grain.height = 270;
+(function () {
+  const s = grain.getContext('2d'), img = s.createImageData(480, 270), d = img.data;
+  const r = mulberry32(202605);
+  for (let i = 0; i < d.length; i += 4) {
+    const v = 100 + r() * 140;
+    d[i] = d[i + 1] = d[i + 2] = v;
+    d[i + 3] = Math.floor(r() * 15);
+  }
+  s.putImageData(img, 0, 0);
+})();
+
+const A1 = 17.5, A2 = 35, A3 = 52.5;
+
+function mono(txt, x, y, size, color, align, ls) {
+  g.font = '400 ' + size + 'px ' + MONO;
+  g.fillStyle = color;
+  g.textAlign = align || 'left';
+  g.textBaseline = 'alphabetic';
+  g.letterSpacing = (ls || 0) + 'px';
+  g.fillText(txt, x, y);
+  g.letterSpacing = '0px';
+  g.textAlign = 'left';
+}
+function serif(txt, x, y, size, color, align, ls) {
+  g.font = '700 ' + size + 'px ' + SERIF;
+  g.fillStyle = color;
+  g.textAlign = align || 'left';
+  g.textBaseline = 'alphabetic';
+  g.letterSpacing = (ls || 0) + 'px';
+  g.fillText(txt, x, y);
+  g.letterSpacing = '0px';
+  g.textAlign = 'left';
+}
+
+/* ---------- word wrap helper ---------- */
+function wrapLines(txt, maxW, font) {
+  g.font = font;
+  const words = txt.split(' ');
+  const lines = []; let cur = '';
+  for (const w of words) {
+    const test = cur ? cur + ' ' + w : w;
+    if (g.measureText(test).width > maxW && cur) { lines.push(cur); cur = w; }
+    else cur = test;
+  }
+  if (cur) lines.push(cur);
+  return lines;
+}
+
+/* ================= ACT 1 : MASTHEAD ================= */
+const T1 = 'SPECTRUM';
+let T1X = null;
+function act1(t) {
+  if (t >= A1 + 0.7) return;
+  g.fillStyle = PAPER; g.fillRect(0, 0, W, H);
+
+  const ha = eOutCubic(seg(t, 0.4, 1.4));
+  g.globalAlpha = ha;
+  mono('SPECTRUM  —  ISSUE 04', M, 118, 20, INK, 'left', 4);
+  mono('AN  EDITORIAL  OPENER', W - M, 118, 20, INK, 'right', 4);
+  const rl = eOutCubic(seg(t, 0.2, 1.6));
+  g.strokeStyle = 'rgba(21,20,15,0.7)'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(M, 150.5); g.lineTo(M + 1728 * rl, 150.5); g.stroke();
+  g.globalAlpha = 1;
+
+  /* masthead letters */
+  const size = 250;
+  g.font = '700 ' + size + 'px ' + SERIF;
+  if (!T1X) { let x = 0; T1X = []; for (const ch of T1) { T1X.push(x); x += g.measureText(ch).width + 6; } const tot = x - 6; const x0 = (W - tot) / 2; T1X = T1X.map(v => v + x0); }
+
+  g.font = '700 ' + size + 'px ' + SERIF;
+  g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+  for (let i = 0; i < T1.length; i++) {
+    const p = eOutQuint(seg(t, 0.55 + i * 0.10, 1.75 + i * 0.10));
+    if (p <= 0) continue;
+    g.fillStyle = INK;
+    g.fillText(T1[i], T1X[i], 520 + (1 - p) * 320);
+  }
+
+  /* subtitle */
+  const sp = eOutCubic(seg(t, 3.6, 4.6));
+  if (sp > 0) {
+    g.globalAlpha = sp;
+    mono('FORM  ·  COLOUR  ·  RHYTHM  ·  THE  PAGE', W / 2, 610, 23, INK, 'center', 8);
+    g.globalAlpha = 1;
+    g.strokeStyle = 'rgba(21,20,15,0.35)'; g.lineWidth = 1;
+    g.beginPath(); g.moveTo(W / 2 - 300 * sp, 646.5); g.lineTo(W / 2 + 300 * sp, 646.5); g.stroke();
+  }
+
+  /* colour chips */
+  const cw = 84, gap = 18, total = 5 * cw + 4 * gap, x0 = (W - total) / 2;
+  for (let i = 0; i < 5; i++) {
+    const p = eOutBack(seg(t, 5.0 + i * 0.12, 5.8 + i * 0.12));
+    if (p <= 0) continue;
+    const x = x0 + i * (cw + gap), y = 720 + (1 - p) * 40;
+    g.fillStyle = CI[i];
+    g.fillRect(x, y + (1 - p) * 20, cw, cw * 0.5 * p + 0.01);
+  }
+
+  const ip = eOutCubic(seg(t, 6.4, 7.4));
+  if (ip > 0) {
+    g.globalAlpha = ip;
+    mono('05  COLOURS   ·   FOUR  ACTS   ·   SEVENTY  SECONDS', W / 2, 900, 20, MUTED, 'center', 4);
+    g.globalAlpha = 1;
+  }
+
+  /* footer ticker */
+  const tp = eOutCubic(seg(t, 1.0, 1.9));
+  if (tp > 0) {
+    g.globalAlpha = tp;
+    const s = 'EDITORIAL DESIGN   ·   MOTION STUDY   ·   CODE TO VIDEO   ·   ISSUE 04   ·   ';
+    g.font = '400 18px ' + MONO;
+    g.letterSpacing = '3px'; g.fillStyle = 'rgba(21,20,15,0.42)';
+    const w = g.measureText(s).width;
+    const off = ((t - 1.0) * 28) % w;
+    for (let x = M - off; x < W - M; x += w) g.fillText(s, x, 1030);
+    g.letterSpacing = '0px'; g.globalAlpha = 1;
+  }
+  /* exit: page slides down slightly under the wipe */
+  const ex = eInOutCubic(seg(t, A1 - 0.7, A1)); 
+  if (ex > 0) { g.fillStyle = 'rgba(250,248,243,' + (0.0) + ')'; g.fillRect(0, 0, W, H); }
+}
+
+/* ================= ACT 2 : COLOUR BANDS ================= */
+function act2(tau) {
+  if (tau >= 18.0) return;
+  const bh = H / 5;
+  for (let i = 0; i < 5; i++) {
+    const p = eOutCubic(seg(tau, 0.1 + i * 0.11, 1.25 + i * 0.11));
+    if (p <= 0) continue;
+    const dir = i % 2 ? 1 : -1;
+    const dx = (1 - p) * W * dir;
+    const y = i * bh;
+    g.save();
+    g.translate(dx, 0);
+    g.fillStyle = CI[i];
+    g.fillRect(-W, y, W * 3, bh + 1);
+
+    /* thin rule inside band */
+    g.fillStyle = 'rgba(250,248,243,0.25)';
+    g.fillRect(M, y + bh - 1, W - 2 * M, 1);
+
+    g.fillStyle = CT[i];
+    g.font = '400 24px ' + MONO; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+    g.letterSpacing = '3px';
+    g.fillText('0' + (i + 1) + '   /   ' + TAGS[i], M, y + 52);
+    g.letterSpacing = '0px';
+
+    const drift = 26 * Math.sin(tau * 0.45 + i * 1.3);
+    serif(WORDS[i], M + drift, y + bh - 52, 104, CT[i], 'left', 2);
+
+    /* index ticks right */
+    g.strokeStyle = CT[i]; g.globalAlpha = 0.45; g.lineWidth = 1.5;
+    for (let k = 0; k < 9; k++) {
+      const tx = W - M - 264 + k * 33;
+      g.beginPath(); g.moveTo(tx, y + bh - 62); g.lineTo(tx, y + bh - (k % 2 ? 42 : 30)); g.stroke();
+    }
+    g.globalAlpha = 1;
+    g.restore();
+  }
+  /* small floating caption */
+  const cp = eOutCubic(seg(tau, 3.2, 4.4));
+  if (cp > 0) {
+    g.globalAlpha = cp;
+    mono('FIG. 02  —  A COLOUR SYSTEM, FIVE NOTES', M, 58, 18, 'rgba(250,248,243,0.9)', 'left', 3);
+    g.globalAlpha = 1;
+  }
+}
+
+/* ================= ACT 3 : THE GRID ================= */
+const COLS = [
+  'Alignment is the first act of design. Before colour, before scale, the grid decides where the eye lands and in what order it travels across a page.',
+  'Rhythm sets pace: a rule, a caption, a pause in white space. When the sequence varies but the system holds, the reader feels structure without reading a word.',
+  'Contrast carries hierarchy. One weight, one colour, one exceptionally large letter — placed once and left alone — does more than ten small emphases.'
+];
+function act3(tau) {
+  if (tau >= 18.0) return;
+  g.fillStyle = PAPER; g.fillRect(0, 0, W, H);
+
+  /* grid guides */
+  const gp = eOutCubic(seg(tau, 0.0, 1.2));
+  g.strokeStyle = 'rgba(21,20,15,0.10)'; g.lineWidth = 1;
+  for (let i = 0; i <= 4; i++) {
+    const x = M + i * (W - 2 * M) / 4;
+    g.beginPath(); g.moveTo(x + .5, 150); g.lineTo(x + .5, 150 + 780 * gp); g.stroke();
+  }
+  g.strokeStyle = 'rgba(21,20,15,0.55)'; g.lineWidth = 2;
+  g.beginPath(); g.moveTo(M, 150.5); g.lineTo(M + (W - 2 * M) * gp, 150.5); g.stroke();
+
+  const ha = eOutCubic(seg(tau, 0.1, 1.0));
+  g.globalAlpha = ha;
+  mono('02  —  THE  GRID', M, 118, 20, INK, 'left', 4);
+  mono('FOUR  COLUMNS  ·  TWELVE  UNITS', W - M, 118, 20, INK, 'right', 4);
+  g.globalAlpha = 1;
+
+  /* headline */
+  const hl = 'A discipline of alignment, rhythm and contrast.';
+  const hlF = '700 86px ' + SERIF;
+  const lines = wrapLines(hl, 1180, hlF);
+  g.font = hlF; g.fillStyle = INK; g.textBaseline = 'alphabetic';
+  lines.forEach((ln, i) => {
+    const p = eOutQuint(seg(tau, 0.35 + i * 0.12, 1.35 + i * 0.12));
+    if (p <= 0) return;
+    const top = 250 + i * 104;
+    g.save();
+    g.beginPath(); g.rect(M - 10, top - 70, 1250, 100); g.clip();
+    g.fillText(ln, M, top + (1 - p) * 90);
+    g.restore();
+  });
+
+  /* three text columns */
+  const colW = (W - 2 * M) / 4;
+  COLS.forEach((txt, i) => {
+    const p = eOutCubic(seg(tau, 1.5 + i * 0.16, 2.6 + i * 0.16));
+    if (p <= 0) return;
+    const font = '400 21px ' + SANS;
+    const ls = wrapLines(txt, colW - 36, font);
+    g.font = font; g.fillStyle = INK; g.textBaseline = 'alphabetic';
+    g.globalAlpha = p;
+    ls.forEach((ln, k) => g.fillText(ln, M + i * colW, 560 + k * 33 + (1 - p) * 30));
+    g.globalAlpha = 1;
+    mono('0' + (i + 1), M + i * colW, 520, 16, CI[i], 'left', 2);
+  });
+
+  /* colour plate, 4th column */
+  const pp = eOutCubic(seg(tau, 1.2, 2.4));
+  if (pp > 0) {
+    const x = M + 3 * colW, y = 480, w = colW - 36, h = 290;
+    g.save();
+    g.beginPath(); g.rect(x, y + (1 - pp) * 60, w, h); g.clip();
+    const lg = g.createLinearGradient(x, y, x + w, y + h);
+    lg.addColorStop(0, CI[0]); lg.addColorStop(0.5, CI[1]); lg.addColorStop(1, CI[3]);
+    g.fillStyle = lg; g.fillRect(x, y, w, h);
+    /* concentric rings motif inside plate */
+    g.strokeStyle = 'rgba(250,248,243,0.55)'; g.lineWidth = 1.5;
+    const cx = x + w / 2, cy = y + h / 2, rot = tau * 0.5;
+    for (let k = 1; k <= 4; k++) {
+      g.beginPath(); g.arc(cx, cy, k * 28, rot + k * 0.4, rot + k * 0.4 + Math.PI * 1.35); g.stroke();
+    }
+    g.fillStyle = 'rgba(250,248,243,0.92)';
+    g.font = '400 18px ' + MONO; g.letterSpacing = '3px';
+    g.fillText('PLATE 01', x + 18, y + 34);
+    g.letterSpacing = '0px';
+    g.restore();
+  }
+
+  /* pull quote */
+  const qp = eOutCubic(seg(tau, 2.6, 3.8));
+  if (qp > 0) {
+    g.globalAlpha = qp;
+    g.fillStyle = CI[0];
+    g.fillRect(M, 880, 8 * qp, 72);
+    serif('“Alignment is the quiet architecture of the page.”', M + 34, 930, 46, INK, 'left', 1);
+    mono('—  EDITOR’S  NOTE,  ISSUE  04', M + 34, 978, 17, MUTED, 'left', 3);
+    g.globalAlpha = 1;
+  }
+
+  const fp = eOutCubic(seg(tau, 0.6, 1.6));
+  if (fp > 0) {
+    g.globalAlpha = fp;
+    mono('PAGE  02  /  04', W - M, 1034, 18, MUTED, 'right', 3);
+    g.globalAlpha = 1;
+  }
+}
+
+/* ================= ACT 4 : SIGN-OFF ================= */
+function act4(tau) {
+  g.fillStyle = NAVY; g.fillRect(0, 0, W, H);
+
+  /* subtle vertical colour strips on the left edge */
+  for (let i = 0; i < 5; i++) {
+    const p = eOutCubic(seg(tau, 0.2 + i * 0.08, 1.1 + i * 0.08));
+    g.fillStyle = CI[i];
+    g.fillRect(M + i * 22, 180, 12, 720 * p);
+  }
+
+  /* title with colour sweep */
+  const size = 236;
+  g.font = '700 ' + size + 'px ' + SERIF;
+  let xs = [], x = 0;
+  for (const ch of T1) { xs.push(x); x += g.measureText(ch).width + 4; }
+  const tot = x - 4, x0 = (W - tot) / 2 + 40;
+  xs = xs.map(v => v + x0);
+
+  const lp = eOutCubic(seg(tau, 0.25, 1.5));
+  g.font = '700 ' + size + 'px ' + SERIF;
+  g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+  g.fillStyle = 'rgba(250,248,243,' + (0.92 * lp) + ')';
+  for (let i = 0; i < T1.length; i++) g.fillText(T1[i], xs[i], 540);
+
+  /* colour overlay sweeping letter by letter */
+  const sw = (tau - 1.4) / 0.5;
+  for (let i = 0; i < T1.length; i++) {
+    const p = clamp(sw - i * 0.55, 0, 1);
+    if (p <= 0) continue;
+    g.save();
+    g.beginPath();
+    const w = g.measureText(T1[i]).width;
+    g.rect(xs[i] - 4, 320, (w + 8) * p, 260);
+    g.clip();
+    const lg = g.createLinearGradient(xs[i], 0, xs[i] + w, 0);
+    lg.addColorStop(0, CI[i % 5]); lg.addColorStop(1, CI[(i + 2) % 5]);
+    g.fillStyle = lg;
+    g.fillText(T1[i], xs[i], 540);
+    g.restore();
+  }
+
+  /* rule + caption */
+  const rp = eOutCubic(seg(tau, 1.2, 2.4));
+  g.strokeStyle = 'rgba(250,248,243,0.35)'; g.lineWidth = 1;
+  g.beginPath(); g.moveTo(W / 2 - 420 * rp, 620.5); g.lineTo(W / 2 + 420 * rp, 620.5); g.stroke();
+
+  const cp = eOutCubic(seg(tau, 1.8, 3.0));
+  if (cp > 0) {
+    g.globalAlpha = cp;
+    mono('AN  EDITORIAL  OPENER   —   ISSUE  04   /   2026', W / 2, 674, 22, 'rgba(250,248,243,0.85)', 'center', 9);
+    g.globalAlpha = 1;
+  }
+
+  /* colour chips bottom */
+  const cw = 64, gap = 16, total = 5 * cw + 4 * gap, cx0 = (W - total) / 2;
+  for (let i = 0; i < 5; i++) {
+    const p = eOutCubic(seg(tau, 2.2 + i * 0.1, 3.0 + i * 0.1));
+    if (p <= 0) continue;
+    g.fillStyle = CI[i];
+    g.fillRect(cx0 + i * (cw + gap), 760 + (1 - p) * 20, cw, cw * 0.5 * p + 0.01);
+  }
+
+  /* credits + end mark */
+  const fp = eOutCubic(seg(tau, 3.0, 4.0));
+  if (fp > 0) {
+    g.globalAlpha = fp;
+    mono('PROCEDURAL  MOTION   ·   CODE  TO  VIDEO   ·   70  SEC', M, 1010, 18, 'rgba(250,248,243,0.55)', 'left', 3);
+    mono('END  OF  OPENER', W - M, 1010, 18, 'rgba(250,248,243,0.55)', 'right', 3);
+    g.globalAlpha = 1;
+  }
+
+  /* footer: horizontal marquee of colour ticks */
+  const tp = eOutCubic(seg(tau, 0.8, 1.8));
+  if (tp > 0) {
+    g.globalAlpha = tp * 0.75;
+    const s = 'SPECTRUM   ·   ISSUE 04   ·   FORM  COLOUR  RHYTHM  PAGE   ·   ';
+    g.font = '400 17px ' + MONO; g.fillStyle = 'rgba(250,248,243,0.6)';
+    g.letterSpacing = '3px';
+    const w = g.measureText(s).width;
+    const off = ((tau - 0.8) * 26) % w;
+    for (let xx = M - off; xx < W - M; xx += w) g.fillText(s, xx, 1044);
+    g.letterSpacing = '0px'; g.globalAlpha = 1;
+  }
+}
+
+/* ================= master draw ================= */
+function draw(t) {
+  if (t < A1) act1(t);
+  else if (t < A2) act2(t - A1);
+  else if (t < A3) act3(t - A2);
+  else act4(t - A3);
+
+  /* colour-card wipes at act boundaries */
+  [A1, A2, A3].forEach((b, i) => {
+    const p1 = eInOutCubic(seg(t, b - 0.55, b));
+    const p2 = eInOutCubic(seg(t, b, b + 0.55));
+    const col = i === 2 ? NAVY : CI[(i + 1) % 5];
+    if (p1 > 0 && p2 <= 0) {
+      g.fillStyle = col;
+      g.fillRect(0, H * (1 - p1), W, H * p1);
+    } else if (p2 > 0 && p2 < 1) {
+      g.fillStyle = col;
+      g.fillRect(0, 0, W, H * (1 - p2));
+    }
+  });
+
+  /* grain + gentle vignette on paper acts */
+  g.globalAlpha = 0.5; g.drawImage(grain, 0, 0, W, H); g.globalAlpha = 1;
+  const vg = g.createRadialGradient(W / 2, H / 2, 560, W / 2, H / 2, 1300);
+  vg.addColorStop(0, 'rgba(30,20,10,0)');
+  vg.addColorStop(1, 'rgba(30,20,10,0.12)');
+  g.fillStyle = vg; g.fillRect(0, 0, W, H);
+}
+
+window.renderFrame = function (t) { draw(Math.max(0, Math.min(DUR, t))); };
+window.META = { duration: DUR, fps: 30, width: W, height: H };
+window.__ready = true;
+draw(0);
+</script>
+</body>
+</html>

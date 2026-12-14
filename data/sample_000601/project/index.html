@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Motion Study 01 — Form Follows Motion</title>
+<style>
+  html,body{margin:0;padding:0;background:#F2EEE6;overflow:hidden}
+  canvas{display:block;width:1920px;height:1080px}
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+/* ============================================================
+   Motion Study 01 — FORM FOLLOWS MOTION
+   Procedural kinetic typography, 15 s, 1920x1080 @ 30 fps
+   Deterministic: window.renderFrame(t) draws frame at time t.
+   ============================================================ */
+const W = 1920, H = 1080, DUR = 15;
+const C = document.getElementById('c');
+const g = C.getContext('2d');
+
+const PAPER = '#F2EEE6', INK = '#101114', RED = '#E23A2E', MUTED = '#96907F';
+const SANS = "'Noto Sans CJK SC','DejaVu Sans',sans-serif";
+const MONO = "'Noto Sans Mono','DejaVu Sans Mono',monospace";
+
+const M = 96, GW = 144;                       // margin + 12-column grid (144 px)
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+const eOutExpo = x => x >= 1 ? 1 : 1 - Math.pow(2, -10 * x);
+const eOutCubic = x => 1 - Math.pow(1 - x, 3);
+const eInOutCubic = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const eInOutQuint = x => x < .5 ? 16 * x ** 5 : 1 - Math.pow(-2 * x + 2, 5) / 2;
+
+/* ---------- static paper grain (deterministic, built once) ---------- */
+const grain = document.createElement('canvas');
+grain.width = 480; grain.height = 270;
+(function () {
+  const s = grain.getContext('2d'), img = s.createImageData(480, 270), d = img.data;
+  let seed = 20260101;
+  const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
+  for (let i = 0; i < d.length; i += 4) {
+    const v = 110 + rnd() * 120;
+    d[i] = d[i + 1] = d[i + 2] = v;
+    d[i + 3] = 16;
+  }
+  s.putImageData(img, 0, 0);
+})();
+
+const HEAD = [
+  { txt: 'FORM',    col: INK, base: 400 },
+  { txt: 'FOLLOWS', col: INK, base: 640 },
+  { txt: 'MOTION',  col: RED, base: 880 }
+];
+const HSIZE = 236;
+
+function drawHead(colorOverride, yShift) {
+  g.textBaseline = 'alphabetic';
+  g.font = '700 ' + HSIZE + 'px ' + SANS;
+  g.letterSpacing = '-6px';
+  HEAD.forEach(ln => {
+    g.fillStyle = colorOverride || ln.col;
+    g.fillText(ln.txt, M - 6, ln.base + (yShift || 0));
+  });
+  g.letterSpacing = '0px';
+}
+
+function drawHeadline(t) {
+  HEAD.forEach((ln, i) => {
+    const p = eOutExpo(seg(t, 1.75 + i * 0.30, 2.85 + i * 0.30));
+    if (p <= 0) return;
+    const top = ln.base - HSIZE * 0.80;
+    const bh = HSIZE * 0.95;
+    g.save();
+    g.beginPath();
+    g.rect(M - 20, top, 1500, bh * p + 2);
+    g.clip();
+    g.textBaseline = 'alphabetic';
+    g.font = '700 ' + HSIZE + 'px ' + SANS;
+    g.letterSpacing = '-6px';
+    g.fillStyle = ln.col;
+    g.fillText(ln.txt, M - 6, ln.base + (1 - p) * bh);
+    g.restore();
+  });
+}
+
+/* ---------- small helpers ---------- */
+function mono(txt, x, y, size, color, align, ls) {
+  g.font = '400 ' + size + 'px ' + MONO;
+  g.fillStyle = color;
+  g.textAlign = align || 'left';
+  g.textBaseline = 'alphabetic';
+  if (ls !== undefined) g.letterSpacing = ls + 'px';
+  g.fillText(txt, x, y);
+  g.letterSpacing = '0px';
+  g.textAlign = 'left';
+}
+
+function draw(t) {
+  /* 1. paper */
+  g.fillStyle = PAPER; g.fillRect(0, 0, W, H);
+  g.globalAlpha = 1;
+  g.drawImage(grain, 0, 0, W, H);
+
+  /* 2. column grid — lines grow from baseline with stagger */
+  g.lineWidth = 1;
+  for (let i = 1; i <= 11; i++) {
+    const p = eOutExpo(seg(t, 0.10 + i * 0.055, 1.20 + i * 0.055));
+    if (p <= 0) continue;
+    const x = M + i * GW;
+    g.strokeStyle = 'rgba(16,17,20,0.13)';
+    g.beginPath();
+    g.moveTo(x + .5, 984);
+    g.lineTo(x + .5, 984 - 888 * p);
+    g.stroke();
+  }
+  /* top & bottom rules */
+  const pr = eOutCubic(seg(t, 0.35, 1.35));
+  g.strokeStyle = 'rgba(16,17,20,0.55)';
+  g.beginPath(); g.moveTo(M, 96.5); g.lineTo(M + 1728 * pr, 96.5); g.stroke();
+  g.beginPath(); g.moveTo(M, 984.5); g.lineTo(M + 1728 * pr, 984.5); g.stroke();
+
+  /* 3. top bar */
+  const a1 = eOutCubic(seg(t, 0.5, 1.3));
+  if (a1 > 0) {
+    g.globalAlpha = a1;
+    mono('MOTION STUDY  /  № 01', M, 68, 21, INK, 'left', 2.5);
+    mono('15 SEC   ·   30 FPS   ·   1920 × 1080', W - M, 68, 21, INK, 'right', 2.5);
+    g.globalAlpha = 1;
+  }
+
+  /* 4. right-hand index */
+  const idx = [
+    ['01', 'GRID'],
+    ['02', 'TYPE'],
+    ['03', 'RHYTHM'],
+    ['04', 'CIRCLE']
+  ];
+  idx.forEach((row, i) => {
+    const p = eOutCubic(seg(t, 5.0 + i * 0.16, 5.75 + i * 0.16));
+    if (p <= 0) return;
+    const y = 548 + i * 62;
+    g.globalAlpha = p;
+    mono(row[0], M + 9 * GW, y, 20, RED, 'left', 1.5);
+    mono(row[1], M + 9 * GW + 44, y, 20, INK, 'left', 3);
+    g.globalAlpha = 1;
+    g.strokeStyle = 'rgba(16,17,20,0.22)';
+    g.beginPath();
+    g.moveTo(M + 9 * GW, y + 14.5);
+    g.lineTo(M + 9 * GW + 336 * p, y + 14.5);
+    g.stroke();
+  });
+
+  /* 5. headline, masked reveal */
+  drawHeadline(t);
+
+  /* 6. caption line + rule under the headline */
+  const pcap = eOutCubic(seg(t, 4.4, 5.4));
+  if (pcap > 0) {
+    g.globalAlpha = pcap;
+    mono('A STUDY IN MOTION DESIGN', M, 962, 24, INK, 'left', 5);
+    g.globalAlpha = 1;
+  }
+
+  /* 7. the red disc: rolls in, expands to full frame (inverted type),
+        then contracts to a small mark at upper right                     */
+  const tIn = seg(t, 5.85, 6.95);
+  const tBig = eInOutQuint(seg(t, 8.55, 9.65));
+  const tOut = eInOutQuint(seg(t, 10.75, 11.95));
+  if (tIn > 0) {
+    const roll = eOutCubic(tIn);
+    let cx = lerp(W + 220, 1592, roll);
+    const cy = lerp(268, 288, roll);
+    let r = lerp(150, 126, roll);
+
+    /* expanding phase: centre travels to frame centre, radius to 1150 */
+    if (tBig > 0) {
+      cx = lerp(1592, 960, tBig);
+      r = lerp(r, 1150, tBig);
+    }
+    if (tOut > 0) {
+      cx = lerp(960, 1606, tOut);
+      r = lerp(1150, 118, tOut);
+    }
+    const cyBig = lerp(cy, 540, Math.max(tBig, 0) * (1 - tOut));
+    /* gentle breathing once settled */
+    const settle = seg(t, 11.9, 12.6) * (1 - seg(t, 13.6, 14.0) * 0);
+    const br = settle * Math.sin((t - 11.9) * 1.6) * 4;
+    r += br;
+
+    /* shadow */
+    if (tBig < 0.02) {
+      g.fillStyle = 'rgba(16,17,20,0.10)';
+      g.beginPath(); g.arc(cx + 10, cyBig + 18, r, 0, 7); g.fill();
+    }
+
+    g.fillStyle = RED;
+    g.beginPath(); g.arc(cx, cyBig, r, 0, Math.PI * 2); g.fill();
+
+    /* inverted headline inside the disc */
+    g.save();
+    g.beginPath(); g.arc(cx, cyBig, r, 0, Math.PI * 2); g.clip();
+    /* inside the disc the type inverts to paper */
+    drawHead(PAPER, 0);
+    g.restore();
+
+    /* ring detail + orbiting dot once the disc is small again */
+    if (tOut > 0.55) {
+      const p2 = seg(t, 11.4, 12.2);
+      g.strokeStyle = 'rgba(16,17,20,0.35)';
+      g.lineWidth = 1;
+      g.beginPath(); g.arc(cx, cyBig, r + 22, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = 'rgba(16,17,20,0.16)';
+      g.beginPath(); g.arc(cx, cyBig, r + 60, 0, Math.PI * 2); g.stroke();
+      const ang = (t - 11.4) * 0.9;
+      g.fillStyle = INK;
+      g.beginPath();
+      g.arc(cx + Math.cos(ang) * (r + 60), cyBig + Math.sin(ang) * (r + 60), 5, 0, 7);
+      g.fill();
+      g.globalAlpha = p2;
+      mono('16 : 9', cx, cyBig + 74, 17, PAPER, 'center', 2);
+      g.globalAlpha = 1;
+    }
+  }
+
+  /* 8. footer ticker */
+  const pt = eOutCubic(seg(t, 2.2, 3.0));
+  if (pt > 0) {
+    g.globalAlpha = pt;
+    const txt = 'PROCEDURAL   ·   GENERATIVE   ·   KINETIC TYPE   ·   EDITION 2026   ·   ';
+    g.font = '400 19px ' + MONO;
+    g.fillStyle = (t > 9.55 && t < 11.05) ? 'rgba(242,238,230,0.62)' : MUTED;
+    g.textBaseline = 'alphabetic';
+    g.letterSpacing = '3px';
+    const w = g.measureText(txt).width;
+    let off = ((t - 2.2) * 34) % w;
+    for (let x = M - off; x < W - M; x += w) g.fillText(txt, x, 1030);
+    g.letterSpacing = '0px';
+    g.globalAlpha = 1;
+  }
+
+  /* 9. vignette */
+  const vg = g.createRadialGradient(W / 2, H / 2, 500, W / 2, H / 2, 1250);
+  vg.addColorStop(0, 'rgba(0,0,0,0)');
+  vg.addColorStop(1, 'rgba(20,14,8,0.10)');
+  g.fillStyle = vg; g.fillRect(0, 0, W, H);
+}
+
+/* ---------- public contract ---------- */
+window.renderFrame = function (t) {
+  draw(Math.max(0, Math.min(DUR, t)));
+};
+window.META = { duration: DUR, fps: 30, width: W, height: H };
+window.__ready = true;
+draw(0);
+</script>
+</body>
+</html>

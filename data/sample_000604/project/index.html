@@ -1,0 +1,332 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Geometry — Three Movements (Circle · Square · Triangle)</title>
+<style>
+  html,body{margin:0;padding:0;background:#EFE6D6;overflow:hidden}
+  canvas{display:block;width:1920px;height:1080px}
+</style>
+</head>
+<body>
+<canvas id="c" width="1920" height="1080"></canvas>
+<script>
+/* ============================================================
+   GEOMETRY — THREE MOVEMENTS
+   Mid-century shape-morph poster, 50 s, 1920x1080 @ 30 fps
+   Deterministic: window.renderFrame(t) draws frame at time t.
+   ============================================================ */
+const W = 1920, H = 1080, DUR = 50;
+const C = document.getElementById('c'), g = C.getContext('2d');
+
+const SANS = "'Noto Sans CJK SC','DejaVu Sans',sans-serif";
+const MONO = "'Noto Sans Mono','DejaVu Sans Mono',monospace";
+const PAPER = '#EFE6D6', INK = '#1B1A17', MUTED = '#8B8271';
+const COL = ['#D9482B', '#1E6E6A', '#D9A21B'];   // red · teal · mustard
+const M = 120;
+
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const seg = (t, a, b) => clamp((t - a) / (b - a), 0, 1);
+const eOutCubic = x => 1 - Math.pow(1 - x, 3);
+const eOutQuint = x => 1 - Math.pow(1 - x, 5);
+const eInOutCubic = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
+const eOutBack = x => { const c1 = 1.70158, c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+
+function mulberry32(a) {
+  return function () {
+    a |= 0; a = a + 0x6D2B79F5 | 0;
+    let t = Math.imul(a ^ a >>> 15, 1 | a);
+    t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t;
+    return ((t ^ t >>> 14) >>> 0) / 4294967296;
+  };
+}
+
+/* ---------- static paper fibre grain ---------- */
+const grain = document.createElement('canvas');
+grain.width = 480; grain.height = 270;
+(function () {
+  const s = grain.getContext('2d'), img = s.createImageData(480, 270), d = img.data;
+  const r = mulberry32(31337);
+  for (let i = 0; i < d.length; i += 4) {
+    const v = 90 + r() * 130;
+    d[i] = d[i + 1] = d[i + 2] = v;
+    d[i + 3] = Math.floor(r() * 18);
+  }
+  s.putImageData(img, 0, 0);
+})();
+
+/* ---------- polar radius profiles (unit scale, ×R) ---------- */
+function radOf(kind, th) {
+  if (kind === 0) return 1.0;                                        // circle
+  if (kind === 1) {                                                  // square (axis-aligned)
+    const c = Math.abs(Math.cos(th)), s = Math.abs(Math.sin(th));
+    return 0.86 / Math.max(c, s);
+  }
+  /* equilateral triangle, apex up */
+  const np = -Math.PI / 2;                                           // outward normal of bottom edge (apex up)
+  let m = ((th - np) % (2 * Math.PI / 3) + 2 * Math.PI / 3) % (2 * Math.PI / 3);
+  return 1.22 * 0.5 / Math.cos(m - Math.PI / 3);
+}
+
+function shapePath(cx, cy, R, ka, kb, m, rot, scale) {
+  const N = 220;
+  g.beginPath();
+  for (let i = 0; i <= N; i++) {
+    const th = (i / N) * Math.PI * 2;
+    const r = lerp(radOf(ka, th - rot), radOf(kb, th - rot), m) * R * scale;
+    const x = cx + Math.cos(th) * r, y = cy + Math.sin(th) * r;
+    if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+  }
+  g.closePath();
+}
+
+const MOVES = [
+  { num: '01', word: 'CIRCLE',
+    cap: ['A continuous line whose every point', 'is equally distant from one centre.'] },
+  { num: '02', word: 'SQUARE',
+    cap: ['Four equal sides, four right angles —', 'the most stable figure in the grid.'] },
+  { num: '03', word: 'TRIANGLE',
+    cap: ['Three points define a plane; three', 'forces hold a structure in balance.'] }
+];
+const START = 0, LEN = 15.5, FINALE = 46.5;
+
+function mono(txt, x, y, size, color, align, ls) {
+  g.font = '400 ' + size + 'px ' + MONO;
+  g.fillStyle = color;
+  g.textAlign = align || 'left';
+  g.textBaseline = 'alphabetic';
+  g.letterSpacing = (ls || 0) + 'px';
+  g.fillText(txt, x, y);
+  g.letterSpacing = '0px';
+  g.textAlign = 'left';
+}
+
+/* ---------- checker patch ---------- */
+function checker(x0, y0, n, s, color) {
+  g.fillStyle = color;
+  for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) {
+    if ((i + j) % 2 === 0) g.fillRect(x0 + i * s, y0 + j * s, s, s);
+  }
+}
+
+/* ---------- one movement ---------- */
+function drawMove(t, k) {
+  const tau = t - k * LEN;
+  const col = COL[k];
+  const cx = 1310, cy = 520, R = 265;
+
+  /* morph between previous shape and the current one */
+  const morph = k === 0 ? 1 : eInOutCubic(seg(tau, 0.05, 1.5));
+  const ka = k === 0 ? 0 : k - 1, kb = k;
+  const rot = (k === 2 ? 0 : 0) + 0.10 * tau * (k % 2 ? -1 : 1);
+
+  /* concentric rings behind the shape */
+  const rp = eOutCubic(seg(tau, 0.5, 1.8));
+  if (rp > 0) {
+    [345, 425, 505].forEach((rr, i) => {
+      g.strokeStyle = 'rgba(27,26,23,' + (0.16 - i * 0.04) * rp + ')';
+      g.lineWidth = 1;
+      if (i === 1) g.setLineDash([3, 10]);
+      g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2); g.stroke();
+      g.setLineDash([]);
+    });
+  }
+
+  /* rotating outline square frame */
+  const fp = eOutCubic(seg(tau, 0.9, 2.0));
+  if (fp > 0) {
+    g.save();
+    g.translate(cx, cy);
+    g.rotate(rot * 0.4 + 0.3 * tau * 0.25);
+    g.strokeStyle = 'rgba(27,26,23,0.30)';
+    g.lineWidth = 1.5;
+    const hs = 430 * fp;
+    g.strokeRect(-hs, -hs, hs * 2, hs * 2);
+    g.restore();
+  }
+
+  /* orbiting dots */
+  const op = eOutCubic(seg(tau, 1.0, 2.2));
+  if (op > 0) {
+    for (let i = 0; i < 7; i++) {
+      const a = tau * (0.55 + i * 0.045) + i * (Math.PI * 2 / 7);
+      const rr = 430 + 26 * Math.sin(tau * 0.8 + i);
+      const x = cx + Math.cos(a) * rr, y = cy + Math.sin(a) * rr * 0.82;
+      g.fillStyle = i % 3 === 0 ? col : 'rgba(27,26,23,' + (0.55 * op) + ')';
+      g.beginPath(); g.arc(x, y, i % 3 === 0 ? 9 : 5, 0, Math.PI * 2); g.fill();
+    }
+  }
+
+  /* flat offset shadow */
+  if (morph > 0) {
+    g.fillStyle = 'rgba(27,26,23,0.16)';
+    shapePath(cx + 16, cy + 18, R, ka, kb, morph, rot, 1); g.fill();
+    g.fillStyle = col;
+    shapePath(cx, cy, R, ka, kb, morph, rot, 1); g.fill();
+    /* inner keyline */
+    g.strokeStyle = 'rgba(239,230,214,0.35)';
+    g.lineWidth = 2;
+    shapePath(cx, cy, R * 0.86, ka, kb, morph, rot, 1); g.stroke();
+  }
+
+  /* ---- left typographic block ---- */
+  const hp = eOutQuint(seg(tau, 0.25, 1.35));
+  if (hp > 0) {
+    g.save();
+    g.beginPath(); g.rect(M - 20, 250, 720, 380); g.clip();
+    g.fillStyle = 'rgba(27,26,23,0.10)';
+    g.font = '700 250px ' + MONO; g.textBaseline = 'alphabetic';
+    g.fillText(MOVES[k].num, M - 6, 430 + (1 - hp) * 300);
+    g.restore();
+
+    g.save();
+    g.beginPath(); g.rect(M - 15, 450, 760, 140); g.clip();
+    g.fillStyle = INK;
+    g.font = '700 108px ' + SANS; g.textBaseline = 'alphabetic';
+    g.fillText(MOVES[k].word, M - 4, 548 + (1 - hp) * 120);
+    g.restore();
+  }
+
+  const rl = eOutCubic(seg(tau, 0.9, 1.7));
+  if (rl > 0) {
+    g.fillStyle = col;
+    g.fillRect(M, 588, 320 * rl, 6);
+  }
+
+  const cp = eOutCubic(seg(tau, 1.15, 2.1));
+  if (cp > 0) {
+    g.globalAlpha = cp;
+    mono(MOVES[k].cap[0], M, 646, 24, INK, 'left', 1.2);
+    mono(MOVES[k].cap[1], M, 682, 24, INK, 'left', 1.2);
+    mono('MOVEMENT ' + MOVES[k].num + ' / 03', M, 740, 18, MUTED, 'left', 3);
+    g.globalAlpha = 1;
+  }
+}
+
+/* ---------- finale ---------- */
+function drawFinale(t) {
+  const tau = t - FINALE;
+  if (tau < 0) return;
+  const p0 = eOutCubic(seg(tau, 0.1, 0.9));
+  g.globalAlpha = p0;
+  g.fillStyle = INK;
+  g.font = '700 96px ' + SANS; g.textBaseline = 'alphabetic';
+  g.textAlign = 'center';
+  g.fillText('THREE MOVEMENTS', W / 2, 220);
+  g.textAlign = 'left';
+  mono('GEOMETRY  —  2026  /  PROCEDURAL POSTER', W / 2 - 54, 280, 20, MUTED, 'center', 3.5);
+  g.globalAlpha = 1;
+
+  const items = [
+    { k: 0, x: 560, color: COL[0], label: '01  CIRCLE' },
+    { k: 1, x: 960, color: COL[1], label: '02  SQUARE' },
+    { k: 2, x: 1360, color: COL[2], label: '03  TRIANGLE' }
+  ];
+  items.forEach((it, i) => {
+    const p = eOutBack(seg(tau, 0.35 + i * 0.16, 1.05 + i * 0.16));
+    if (p <= 0) return;
+    const y = 560 + 6 * Math.sin(tau * 1.2 + i * 1.9);
+    const rot = 0.06 * tau * (i % 2 ? -1 : 1);
+    /* align the visual bounding-box centre of every shape to the same baseline */
+    let lo = 1e9, hi = -1e9;
+    for (let a = 0; a <= 220; a++) {
+      const th = a / 220 * Math.PI * 2;
+      const yy = Math.sin(th) * radOf(it.k, th - rot) * 120;
+      if (yy < lo) lo = yy; if (yy > hi) hi = yy;
+    }
+    const dy = -(lo + hi) / 2;
+    g.fillStyle = 'rgba(27,26,23,0.16)';
+    shapePath(it.x + 12, y + 14 + dy, 120, it.k, it.k, 1, rot, p); g.fill();
+    g.fillStyle = it.color;
+    shapePath(it.x, y + dy, 120, it.k, it.k, 1, rot, p); g.fill();
+    g.strokeStyle = 'rgba(239,230,214,0.35)'; g.lineWidth = 2;
+    shapePath(it.x, y + dy, 120 * 0.86, it.k, it.k, 1, rot, p); g.stroke();
+
+    const lp = eOutCubic(seg(tau, 1.0 + i * 0.12, 1.8 + i * 0.12));
+    if (lp > 0) {
+      g.globalAlpha = lp;
+      mono(it.label, it.x, 760, 22, INK, 'center', 3);
+      g.globalAlpha = 1;
+    }
+  });
+
+  const bp = eOutCubic(seg(tau, 1.5, 2.3));
+  if (bp > 0) {
+    g.globalAlpha = bp;
+    mono('GEOMETRY  IS  THE  GRAMMAR  OF  MOTION', W / 2, 880, 22, MUTED, 'center', 6);
+    g.globalAlpha = 1;
+  }
+}
+
+/* ---------- global chrome ---------- */
+function chrome(t) {
+  const ba = eOutCubic(seg(t, 0.3, 1.2));
+  if (ba <= 0) return;
+  g.globalAlpha = ba;
+  mono('GEOMETRY  —  THREE  MOVEMENTS', M, 112, 19, INK, 'left', 4);
+  mono('50 SEC   ·   30 FPS   ·   1920 × 1080', W - M, 112, 19, INK, 'right', 3);
+  g.globalAlpha = 1;
+
+  /* mini progress glyphs (bottom-right) */
+  if (t < FINALE) {
+    const k = Math.min(2, Math.floor(t / LEN));
+    const x0 = 1490, y0 = 950;
+    for (let i = 0; i < 3; i++) {
+      const x = x0 + i * 100;
+      if (i === k) {
+        g.fillStyle = COL[i];
+        shapePath(x, y0, 20, i, i, 1, 0, 1); g.fill();
+      } else {
+        g.strokeStyle = 'rgba(27,26,23,0.35)'; g.lineWidth = 1.5;
+        shapePath(x, y0, 20, i, i, 1, 0, 1); g.stroke();
+      }
+      mono('0' + (i + 1), x, y0 + 46, 15, i === k ? INK : MUTED, 'center', 2);
+    }
+  }
+  /* corner checker */
+  checker(W - M - 96, H - M - 96, 6, 16, 'rgba(27,26,23,0.16)');
+}
+
+function draw(t) {
+  g.fillStyle = PAPER; g.fillRect(0, 0, W, H);
+  g.globalAlpha = 1;
+  g.drawImage(grain, 0, 0, W, H);
+
+  if (t < FINALE) {
+    const k = Math.min(2, Math.floor(t / LEN));
+    drawMove(t, k);
+  } else {
+    drawFinale(t);
+  }
+  chrome(t);
+
+  /* colour-card wipes at movement boundaries */
+  [LEN, LEN * 2, FINALE].forEach((b, i) => {
+    const p1 = eInOutCubic(seg(t, b - 0.65, b));
+    const p2 = eInOutCubic(seg(t, b, b + 0.65));
+    const colAt = i < 3 ? COL[(i + 1) % 3] : INK;
+    if (p1 > 0 && p2 <= 0) {
+      g.fillStyle = colAt;
+      g.fillRect(0, 0, W * p1, H);
+    } else if (p2 > 0 && p2 < 1) {
+      g.fillStyle = colAt;
+      g.fillRect(W * p2, 0, W * (1 - p2), H);
+    }
+  });
+
+  /* grain + vignette */
+  g.globalAlpha = 0.5; g.drawImage(grain, 0, 0, W, H); g.globalAlpha = 1;
+  const vg = g.createRadialGradient(W / 2, H / 2, 520, W / 2, H / 2, 1280);
+  vg.addColorStop(0, 'rgba(60,40,20,0)');
+  vg.addColorStop(1, 'rgba(60,40,20,0.14)');
+  g.fillStyle = vg; g.fillRect(0, 0, W, H);
+}
+
+window.renderFrame = function (t) { draw(Math.max(0, Math.min(DUR, t))); };
+window.META = { duration: DUR, fps: 30, width: W, height: H };
+window.__ready = true;
+draw(0);
+</script>
+</body>
+</html>
